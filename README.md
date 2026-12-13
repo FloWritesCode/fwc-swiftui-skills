@@ -2,63 +2,75 @@
 
 Agent Skills for modern SwiftUI development on iOS 26+.
 
-Works in Cursor, Codex, Claude Code, and any other harness that supports the [Agent Skills](https://agentskills.io) format.
+These skills follow the open [Agent Skills specification](https://agentskills.io/specification) and work with **any** coding agent that supports Agent Skills — including Antigravity, Claude Code, Codex, Cursor, GitHub Copilot, OpenCode, and any other compatible harness.
 
 Maintained by [FloWritesCode](https://github.com/FloWritesCode).
-
-## Installation
-
-Install the whole pack or one skill:
-
-```bash
-# All skills (when supported by your installer)
-npx skills add FloWritesCode/fwc-swiftui-skills
-
-# One skill
-npx skills add FloWritesCode/fwc-swiftui-skills --skill swiftui-liquid-glass
-```
-
-The [skills CLI](https://github.com/vercel-labs/skills) copies skills into the directories used by Cursor, Claude Code, Codex, and other supported agents.
-
-Manual install for a single skill — copy the folder into your agent's skills directory:
-
-```bash
-git clone https://github.com/FloWritesCode/fwc-swiftui-skills.git
-cp -R fwc-swiftui-skills/skills/swiftui-liquid-glass ~/.agents/skills/
-```
-
-Examples: `~/.cursor/skills/` (Cursor), `~/.claude/skills/` (Claude Code), `~/.codex/skills/` (Codex), `~/.agents/skills/` (universal / others).
-
-Requires Xcode with the iOS 26 SDK for Liquid Glass APIs.
 
 ## Skills
 
 | Skill | Description |
 |-------|-------------|
 | [**swiftui-liquid-glass**](skills/swiftui-liquid-glass/) | Implement and review iOS 26+ Liquid Glass with native APIs, common patterns, and pitfalls |
-| [**swiftui-iphone-duo**](skills/swiftui-iphone-duo/) | Adapt SwiftUI apps for iPhone Duo (iOS 27.1 SDK): size-based layout, vertical bars, fold-safe content, arrangement views, hinge interactions, and camera capture accessories |
+| [**swiftui-iphone-duo**](skills/swiftui-iphone-duo/) | Adapt SwiftUI apps for iPhone Duo (iOS 27.1+ SDK): space-first adaptive layout, vertical bars, fold-safe reserved regions, `ArrangementView`, hinge interactions, and `CameraCaptureAccessory` |
 
-More skills will be added here as separate folders under `skills/`.
+## Requirements
+
+- **`swiftui-liquid-glass`**: Xcode with the **iOS 26 SDK** or later.
+- **`swiftui-iphone-duo`**: **Xcode 27.1+ / iOS 27.1+ SDK** (requires macOS Tahoe 26.6+ for the iPhone Duo simulator in Device Hub; includes Xcode 27.2 updates).
+
+## Installation
+
+Install all skills or pick individual ones using the [skills CLI](https://github.com/vercel-labs/skills), which installs skills for any coding agent that supports the Agent Skills specification:
+
+```bash
+# Install all skills (project-local)
+npx skills add FloWritesCode/fwc-swiftui-skills
+
+# Install all skills globally across supported agents
+npx skills add FloWritesCode/fwc-swiftui-skills -g
+
+# Install an individual skill
+npx skills add FloWritesCode/fwc-swiftui-skills --skill swiftui-iphone-duo
+npx skills add FloWritesCode/fwc-swiftui-skills --skill swiftui-liquid-glass
+```
+
+### Manual installation
+
+Copy the skill folders into the standard cross-agent skills directory — `~/.agents/skills/` (user-level) or `<project>/.agents/skills/` (project-level):
+
+```bash
+git clone https://github.com/FloWritesCode/fwc-swiftui-skills.git
+cp -R fwc-swiftui-skills/skills/swiftui-iphone-duo ~/.agents/skills/
+cp -R fwc-swiftui-skills/skills/swiftui-liquid-glass ~/.agents/skills/
+```
+
+If a specific coding agent uses its own directory instead of `.agents/skills/`, copy into that tool's skills folder (for example, `~/.claude/skills/`, `~/.cursor/skills/`, or `~/.codex/skills/`).
 
 ## Repository layout
 
-```
+```text
 fwc-swiftui-skills/
 ├── README.md
 ├── LICENSE
-└── skills/
-    └── <skill-name>/
-        ├── SKILL.md
-        └── reference.md   # optional
+├── skills/
+│   ├── README.md
+│   ├── swiftui-iphone-duo/
+│   │   ├── SKILL.md
+│   │   └── reference.md
+│   └── swiftui-liquid-glass/
+│       ├── SKILL.md
+│       └── reference.md
+└── .agents/
+    └── skills/                 # Mirrored copy for agents that auto-discover repo skills
+        ├── swiftui-iphone-duo/
+        └── swiftui-liquid-glass/
 ```
 
-Follow the [Agent Skills](https://agentskills.io/specification) format: each skill is a directory with a `SKILL.md` frontmatter (`name`, `description`).
+## Contributing
 
-## Adding a skill
-
-1. Create `skills/<skill-name>/SKILL.md` with YAML frontmatter.
-2. Add a row to the table above.
-3. Keep skills focused; put long reference material in `reference.md`.
+1. Follow the [Agent Skills specification](https://agentskills.io/specification): each skill is a directory containing a `SKILL.md` file with valid `name` and `description` YAML frontmatter. Keep `SKILL.md` focused and put extended reference material in `reference.md`.
+2. Keep `skills/<skill-name>/` and `.agents/skills/<skill-name>/` identical so both the `skills` CLI and repository auto-discovery work consistently.
+3. Update the skill tables in [README.md](README.md) and [skills/README.md](skills/README.md) when adding or updating a skill.
 
 ## License
 
