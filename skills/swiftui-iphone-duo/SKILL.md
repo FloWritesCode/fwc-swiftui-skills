@@ -1,7 +1,7 @@
 ---
 name: swiftui-iphone-duo
 description: >-
-  Adapts and reviews SwiftUI apps for iPhone Duo (Xcode 27.1 / iOS 27.1 SDK)
+  Adapts and reviews SwiftUI apps for iPhone Duo (Xcode 27.1+ / iOS 27.1+ SDK)
   and continuously changing window sizes. Use when supporting the foldable
   iPhone Duo, outer or inner display, vertical bars (toolbarVerticalBehavior,
   axisBehavior, visibilityPriority, ToolbarOverflowMenu), sheet placement,
@@ -29,14 +29,14 @@ Before reviewing or changing layout, read the full rulebook: [reference.md](refe
 - User asks for **adaptive SwiftUI layout** across compact → wide, including **multitasking**.
 - Code uses `UIDevice`, `UIScreen.main` (bounds or scale), idiom, orientation, `isDuo`, or `isFolded` for layout.
 - Work involves vertical bars, toolbar item ordering/overflow, sheet placement, `ArrangementView`, reserved regions, `onHingeChange` / `UIHingeInteraction`, or `CameraCaptureAccessory`.
-- The project moves to the iOS 27.1 SDK (that build is what turns on full-screen layout and vertical bars).
+- The project moves to the iOS 27.1+ SDK (that build is what turns on full-screen layout and vertical bars).
 
 ## Related skills
 
 | Skill | When to load |
 |-------|--------------|
 | **swiftui-liquid-glass** (this repo) | System bars and glass chrome on iOS 26+ |
-| **App Resizability** (Apple, Xcode 27.1) | First-pass scan for resizing and Duo issues. Export for other agents with `xcrun agent skills export` |
+| **App Resizability** (Apple, Xcode 27.1+) | First-pass scan for resizing and Duo issues. Export for any coding agent that follows the Agent Skills specification with `xcrun agent skills export` |
 
 ---
 
@@ -74,8 +74,8 @@ These benefit all Apple platforms and window sizes.
 
 ```text
 reserved regions (reservedRegions(kind:options:))
-ArrangementView
-vertical bar tuning (axisBehavior, visibilityPriority, compression, toolbarVerticalEdge)
+ArrangementView (including splitArrangementLayoutSize, splitArrangementFixedLayoutSize, splitArrangementLayoutRatio)
+vertical bar tuning (axisBehavior, visibilityPriority, compression, toolbarVerticalEdge — preferred edge, not visibility)
 toolbarVerticalBehavior(.disabled), only for the documented exceptions
 sheet placement (presentationPlacement)
 Duo-specific safe-area handling
@@ -98,7 +98,7 @@ Copy and track progress:
 
 ```
 - [ ] 1. Read reference.md (start with "Platform facts")
-- [ ] 2. Check the SDK: full-screen layout and vertical bars need an iOS 27.1 SDK build (Xcode 27.1)
+- [ ] 2. Check the SDK: full-screen layout and vertical bars need an iOS 27.1+ SDK build (Xcode 27.1+)
 - [ ] 3. Review screens with the decision tree
 - [ ] 4. Flag red-flag patterns with file evidence
 - [ ] 5. Classify each change as Tier 1 / 2 / 3
@@ -138,7 +138,7 @@ Walk every SwiftUI screen with the decision tree below. Flag:
 
 ### 3) Untestable Duo behavior
 
-Xcode 27.1 includes the iPhone Duo simulator (Device Hub: open, close, rotate, fold). It can't run most app extensions and has no camera, so camera capture accessories need a device.
+Xcode 27.1+ includes the iPhone Duo simulator (Device Hub: open, close, rotate, fold). It can't run most app extensions and has no camera, so camera capture accessories need a device.
 
 Until the specific behavior can be checked in the simulator or on a device:
 
@@ -263,6 +263,10 @@ Also flag:
 - controls placed outside safe areas
 - `.scaleAspectFill` / `.aspectRatio(contentMode: .fill)` hero media without a focal point
 - `toolbarVerticalBehavior(.disabled)` outside the documented exceptions, or toggled per view state
+- Adding `ReservedRegion.margins` on top of `ReservedRegion.frame` (double-padding; `frame` already includes `margins`)
+- Assuming `bounds.origin == .zero` in a custom `Layout`'s `placeSubviews(in:...)` when comparing against `ReservedRegion.frame`
+- Treating `toolbarVerticalEdge != nil` as "a vertical bar is currently visible"
+- Switching over `DeviceHinge.Status` without a `default:` case (it is a `struct`, not an `enum`)
 
 Preferred replacements are in [reference.md](reference.md#preferred-transformation-examples).
 
@@ -277,7 +281,7 @@ Preferred replacements are in [reference.md](reference.md#preferred-transformati
 - [ ] Local rearrangements use `ViewThatFits` or `AnyLayout`, not duplicate hierarchies
 - [ ] Wide layout exposes hierarchy (sidebar, detail, inspector, columns) instead of stretching
 - [ ] Readable content has a maximum width
-- [ ] App builds with the iOS 27.1 SDK; 27.1 APIs are availability-gated
+- [ ] App builds with the iOS 27.1+ SDK; 27.0/27.1 APIs are availability-gated
 - [ ] System toolbars/tabs used; items work horizontally and vertically
 - [ ] Every toolbar item has a title and an icon; Close/Back first, then Done; overflow priorities set
 - [ ] Important controls stay in (possibly asymmetric) safe areas

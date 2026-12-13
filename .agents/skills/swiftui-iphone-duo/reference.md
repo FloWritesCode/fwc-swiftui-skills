@@ -20,9 +20,9 @@ Optimize in this order:
 
 ---
 
-## Platform facts (Xcode 27.1 / iOS 27.1)
+## Platform facts (Xcode 27.1+ / iOS 27.1+)
 
-Checked against Apple's "Preparing your app for iPhone Duo", the HIG page "Designing for iPhone Duo", the iPhone Duo Tech Talks, and the Xcode 27.1 release notes.
+Checked against Apple's "Preparing your app for iPhone Duo", the HIG page "Designing for iPhone Duo", the iPhone Duo Tech Talks, and the Xcode 27.1 / 27.2 release notes.
 
 - **The SDK is the opt-in.**
   - iOS 26 SDK or earlier: the app runs, but sits centered with empty space around it on the open inner display, and to the left of the status bar and camera on the outer display.
@@ -31,8 +31,8 @@ Checked against Apple's "Preparing your app for iPhone Duo", the HIG page "Desig
 - **Size classes per display.** Outer display: compact width and regular height in portrait, compact in both in landscape (like other iPhones). Inner display: regular width and regular height. Apple: an iPhone app "can have any combination of size classes."
 - **Orientation is not shape.** The inner display doesn't honor your supported interface orientations.
 - **The main screen is ambiguous.** Apple discourages `UIScreen.main` and says main-screen references will be deprecated in a future release.
-- **Tooling.** Xcode 27.1 requires macOS Tahoe 26.6 or later and runs the iPhone Duo simulator in Device Hub (open, close, rotate, fold). Known issues: the first launch can take several minutes, StandBy is unavailable, and most app extensions can't run or be debugged in the Duo simulator runtime. Simulator has no camera.
-- **Apple's skill.** Xcode 27.1's App Resizability skill (ask the coding assistant to "get my app ready for iPhone Duo") scans for the patterns in this rulebook. Other agents can export it with `xcrun agent skills export`. Apple says it "finds most issues, but not all of them." Suggest it to the user, then use this rulebook for what it misses and for design decisions.
+- **Tooling.** Xcode 27.1+ requires macOS Tahoe 26.6 or later and runs the iPhone Duo simulator in Device Hub (open, close, rotate, fold). Known issues: the first launch can take several minutes, most app extensions can't run or be debugged in the Duo simulator runtime, and the simulator has no camera. StandBy support in the iPhone Duo simulator was added in Xcode 27.2 (unavailable in 27.1); in Xcode 27.2, VoiceOver and Accessibility Inspector still cannot convey screen content on iPhone Duo in Device Hub.
+- **Apple's skill.** Xcode 27.1+'s App Resizability skill (ask the coding assistant to "get my app ready for iPhone Duo") scans for the patterns in this rulebook. Any coding agent that follows the Agent Skills specification can export it with `xcrun agent skills export`. Apple says it "finds most issues, but not all of them." Suggest it to the user, then use this rulebook for what it misses and for design decisions.
 
 ---
 
@@ -352,10 +352,13 @@ GeometryReader { proxy in
 }
 ```
 
-- **Kinds:** `.division` (the fold, active only when the device is partially folded; inactive and zero-width when flat) and `.occlusion` (the outer front camera, always active; the inner front camera, active only while in use).
-- **Options:** `.includeInactive`. Inactive regions still help with high-level decisions, such as preferring an even number of grid columns whenever a division region exists.
+- **Kinds:** `.division` (the fold, active only when the device is partially folded; inactive when flat) and `.occlusion` (areas that obscure content, such as front cameras, the Dynamic Island, and window controls; the outer front camera is always active, while the inner front camera is active only while in use).
+- **Options:** `.includeInactive` returns inactive regions alongside active ones. **An inactive region still carries a `frame`**, so you can reserve room upfront and keep layouts (such as a 50/50 split or even-column grid) from jumping when the device folds or the inner camera activates. Check `isActive` on each returned region when passing `.includeInactive`.
 - Filter on `isActive` explicitly rather than relying on the default query behavior.
-- The same proxy is available from `onGeometryChange`. UIKit: `view.reservedRegions(kind:options:)` returns `[UIView.ReservedRegion]`.
+- **Coordinate space & `margins`:** Each region's `frame` is in the **queried view's own coordinate space** (`(0, 0)` at top-leading, in points) and only regions overlapping the view are returned (partial overlaps can have negative coordinates or extend past the view's bounds). `frame` **already includes `margins`** (`EdgeInsets` / `UIEdgeInsets` clearance kept around the hardware area for interactive content) — do **not** add `margins` on top of `frame`. Inset `frame` by `margins` only if you need the bare hardware area (for example, for full-bleed non-interactive visuals).
+- **Identity:** `ReservedRegion` conforms to `Identifiable` with a stable `ReservedRegion.ID`, so you can track a region across queries or pass regions directly to `ForEach`.
+- **Custom SwiftUI `Layout` pitfall:** Region frames from `GeometryProxy` are measured from `(0, 0)` of the queried view, whereas `bounds` in `placeSubviews(in:proposal:subviews:cache:)` does **not** always start at `(0, 0)`. Compute overlap and placement from `(0, 0)`, then add `bounds.origin` only when placing each subview.
+- The same proxy is available from `onGeometryChange`. UIKit: `view.reservedRegions(kind:options:)` returns `[UIView.ReservedRegion]`. **UIKit automatically tracks reserved regions read inside `updateConstraints()`** and re-runs `updateConstraints()` when those regions change (become active/inactive or move), making `updateConstraints()` the right place to update Auto Layout constants.
 - SwiftUI mirrors region geometry for right-to-left layouts by default. Pass `layoutDirectionBehavior: .fixed` only if you mirror manually.
 
 ### Agent rule
@@ -417,7 +420,7 @@ Canvas + Properties
 Document + Metadata
 ```
 
-API (iOS 27.1). Use the split style (the default) when both views deserve dedicated space and neither should be obscured, such as a main/detail relationship. It splits side by side when wider than tall, and stacks when taller than wide:
+API (iOS 27.1). Use the split style (the default) when both views deserve dedicated space and neither should be obscured, such as a main/detail relationship. It places `primary` leading (landscape) or top (portrait) and `secondary` trailing or bottom; when closed on the outer display in landscape, `.split` shows only `primary`:
 
 ```swift
 ArrangementView {
@@ -434,13 +437,33 @@ Restrict the axes when needed. If the split can't use its primary axis, the arra
 .arrangementViewStyle(.split.axes(.horizontal))
 ```
 
-Use the overlay style when there is a clear foreground/background relationship (controls over content). It layers the primary view over the secondary view, and moves them to either side of the fold when the device is partially open:
+### Split sizing APIs (iOS 27.1)
+
+By default, `.split` divides space equally when a display has one region. Customize pane sizing with:
+
+- `.splitArrangementLayoutRatio(_:)` and `.splitArrangementLayoutRatio(minHorizontal:idealHorizontal:maxHorizontal:minVertical:idealVertical:maxVertical:)`: `0...1` ratio of available space.
+- `.splitArrangementLayoutSize(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:)`: point constraints (width applies to horizontal splits; height applies to vertical splits).
+- `.splitArrangementFixedLayoutSize(horizontal:vertical:)`: prefer the view's ideal size on each axis (both parameters default to `true`).
+- **`layoutPriority(_:)` decides contention:** When sizing panes, SwiftUI gives the view with higher `layoutPriority` its ideal size (clamped to min/max) first and allocates the remainder to the other view.
+
+```swift
+ArrangementView {
+    PrimaryView()
+        .splitArrangementLayoutSize(minWidth: 200, idealWidth: 320, maxWidth: 400)
+        .layoutPriority(1)
+} secondary: {
+    SecondaryView()
+}
+.arrangementViewStyle(.split)
+```
+
+Use the overlay style when there is a clear foreground/background relationship (controls over content). On a flat display it layers `primary` above `secondary`; when folded, it places `secondary` top (portrait) or leading (landscape) and `primary` bottom or trailing (customize the folded landscape side with `overlayArrangementEdge(_:)`):
 
 ```swift
 .arrangementViewStyle(.overlay)
 ```
 
-Related APIs: `overlayArrangementEdge(_:)`, `splitArrangementLayoutRatio(_:)`, and the `splitArrangementAxis` / `overlayArrangementZIndex` environment values. UIKit: `UIArrangementViewController` with `setViewController(_:for:animated:)` and `updateArrangement(_:animated:)` (`UISplitArrangement`, `UIOverlayArrangement`).
+Related APIs: `overlayArrangementEdge(_:)`, and the `splitArrangementAxis` / `overlayArrangementZIndex` environment values. UIKit: `UIArrangementViewController` with `setViewController(_:for:animated:)` and `updateArrangement(_:animated:)` (`UISplitArrangement`, `UIOverlayArrangement`; both mutators default to `animated: false`, so pass `animated: true` to animate), plus `UISplitArrangement.DimensionRange` on `width` / `height` via `setViewProperties(_:for:)`.
 
 If an `HStack` / `VStack` layout already looks like this, it maps to split. A `ZStack` maps to overlay.
 
@@ -448,7 +471,7 @@ If an `HStack` / `VStack` layout already looks like this, it maps to split. A `Z
 
 **Use `ArrangementView` only when the two views form one adaptive experience; do not substitute it for app navigation.**
 
-Keep navigation containers outside it (a `NavigationStack` around an `ArrangementView` is Apple's own example). Don't place it inside a `NavigationSplitView`, `List`, `ScrollView`, or other container that could make part of it inaccessible.
+Keep navigation containers outside it (a `NavigationStack` around an `ArrangementView` is Apple's own example). Don't place `ArrangementView` inside a `NavigationSplitView`, `List`, `ScrollView`, `Grid`, or other container that lays out other views or could make part of it inaccessible, and don't place a `NavigationSplitView` or `TabView` inside an `ArrangementView`.
 
 ---
 
@@ -472,7 +495,7 @@ Container rules:
 - In a split view, only the detail column gets a vertical bar. Sidebar and content columns stay horizontal.
 - Inspectors keep horizontal bars.
 - The vertical bar is aligned with the hardware, so it stays on the same side in right-to-left languages.
-- To position custom UI relative to the bar, read `@Environment(\.toolbarVerticalEdge)` (`HorizontalEdge?`, `nil` where no vertical bar is ever used). UIKit: `traitCollection.verticalBarEdge`.
+- To position custom UI relative to the bar, read `@Environment(\.toolbarVerticalEdge)` (`HorizontalEdge?`, `nil` where no vertical bar is ever used). UIKit: `traitCollection.verticalBarEdge` (`UIVerticalBarEdgeUnspecified` where no vertical bar is ever used). Both report the system's **preferred** vertical-bar edge for the current context even when no vertical bar is currently visible — use them to align custom controls with the system's placement, and **do not treat a non-`nil` value as proof that a vertical bar is currently onscreen.**
 - Let hero or background images extend under the vertical bar with `backgroundExtensionEffect()` (UIKit: `UIBackgroundExtensionView`).
 
 Opting out (iOS 27.1):
@@ -665,8 +688,9 @@ API (iOS 27.1):
 
 - `onHingeChange(isEnabled:_:)`: the action receives the old and new `DeviceHingeContext`. `isEnabled` defaults to `true`.
 - `DeviceHingeContext.hinge` is a `DeviceHinge?` (`nil` on devices without a hinge).
-- `DeviceHinge.angle` is an `Angle`. `DeviceHinge.status` is `.closed`, `.partiallyOpen`, or `.fullyOpen`.
-- UIKit: add a `UIHingeInteraction` to a view. The handler's `update.hinge` is a `UIHinge?` (`nil` when the interaction leaves a hierarchy that provides hinge updates). `UIHinge.angle` is in radians, and `UIHinge.Status` also has `.unknown`.
+- `DeviceHinge.angle` is an `Angle`. `DeviceHinge.status` is a `DeviceHinge.Status` **`struct`** with static members `.closed`, `.partiallyOpen`, and `.fullyOpen` — **not an `enum`**, so a `switch` over `hinge.status` requires a `default:` case.
+- UIKit: add a `UIHingeInteraction` to a view. The handler's `update.hinge` is a `UIHinge?` (`nil` when the interaction leaves a hierarchy that provides hinge updates). `UIHinge.angle` is in radians, and `UIHinge.Status` is an `Int`-backed enum with four cases: `.closed`, `.partiallyOpen`, `.fullyOpen`, and `.unknown`.
+- Timing: hinge updates arrive live while the hinge moves at a system-set pace, whereas reserved-region updates arrive during layout passes (which can animate) — another reason never to drive layout from `onHingeChange`.
 
 Apple: hinge data is observed live and is ideal for driving interactions or effects. For layout, use the arrangement and reserved-region APIs.
 
@@ -729,7 +753,7 @@ CameraView(model: model)
 - Register it on the same view that shows the capture UI. Keep every essential control in the main UI. The content can be interactive, but keep interaction minimal.
 - Share state through the same observable model. Turn content off with the `isEnabled` binding rather than unregistering.
 - UIKit: `UISceneAccessory.cameraCapture(sceneConfiguration:)` registered with `registerSceneAccessory(_:)`. The accessory's scene uses the `.windowCameraCaptureAccessory` session role.
-- Test on a device. Simulator has no camera.
+- Test on a device. Simulator has no camera (Xcode 27.2 fixed the 27.1 simulator bug where `CameraCaptureAccessory` could show on both displays without an active camera session).
 - `ExternalNonInteractiveAccessory` targets connected external displays and AirPlay, not the Duo outer display.
 
 Use cases (camera apps):
@@ -919,9 +943,9 @@ multi-scene workflows (new windows only on the inner display)
 
 # Rule 25 — Do not prematurely optimize for untestable behavior
 
-The iPhone Duo simulator ships with Xcode 27.1 (Device Hub can open, close, rotate, and fold the device). It can't verify everything: camera capture and camera capture accessories need a device, and most app extensions can't run in the Duo simulator runtime.
+The iPhone Duo simulator ships with Xcode 27.1+ (Device Hub can open, close, rotate, and fold the device). It can't verify everything: camera capture and camera capture accessories need a device, and most app extensions can't run in the Duo simulator runtime.
 
-Until the project can be built with Xcode 27.1 and the specific behavior can be checked in the simulator or on a device:
+Until the project can be built with Xcode 27.1+ and the specific behavior can be checked in the simulator or on a device:
 
 The agent may:
 
@@ -972,7 +996,7 @@ Sheets, popovers, context menus, and alerts adapt to every pose and move away fr
 Most Duo APIs are new in iOS 27.1: vertical bar behavior and edge, axis behavior, compression behavior, reserved regions, arrangement views, hinge APIs, and `CameraCaptureAccessory`. `visibilityPriority`, `ToolbarOverflowMenu`, `.topBarPinnedTrailing`, `presentationPlacement`, `defaultTabBarPlacement`, `isTabViewSidebarAvailable`, and `sceneAccessory` are iOS 27.0. `ConcentricRectangle` and `backgroundExtensionEffect()` are iOS 26.
 
 - Wrap them in `if #available(iOS 27.1, *)` (or 27.0) when the deployment target is lower.
-- Mac Catalyst (Xcode 27.1 known issue): iOS 27.1-specific APIs fail to compile for Mac Catalyst. Isolate them with `#if !targetEnvironment(macCatalyst)`. If a target with iOS 27.1 shows no Mac Catalyst run destination, add a Mac Catalyst 27.0 minimum deployment.
+- Mac Catalyst (Xcode 27.1 / 27.2 known issue): iOS 27.1-specific APIs fail to compile for Mac Catalyst. Isolate them with `#if !targetEnvironment(macCatalyst)`. If a target with iOS 27.1 shows no Mac Catalyst run destination, add a Mac Catalyst 27.0 minimum deployment; in Xcode 27.2, Mac Catalyst targets using a `27.1` or `27.2` deployment target may still fail to resolve newly introduced APIs, so keep the Mac Catalyst minimum deployment at `27.0`.
 
 ### Agent rule
 
